@@ -523,56 +523,100 @@ function drawLineChart(canvas, points, title) {
     return;
   }
 
-  const ys = points.map(p => p.y);
+  const parsed = points.map((p, i) => {
+    const t = Date.parse(String(p.x || "") + "T00:00:00");
+    return { i, x: p.x, y: Number(p.y), t: Number.isFinite(t) ? t : i };
+  });
+
+  const ys = parsed.map(p => p.y);
   const minY = Math.min(...ys);
   const maxY = Math.max(...ys);
-  const pad = 40;
-  const plotX0 = pad, plotY0 = pad, plotW = W - pad*2, plotH = H - pad*2;
+  const yRange = Math.max(maxY - minY, 1e-6);
+  const yPad = yRange * 0.1;
+  const axisMinY = minY - yPad;
+  const axisMaxY = maxY + yPad;
+
+  const ts = parsed.map(p => p.t);
+  const minT = Math.min(...ts);
+  const maxT = Math.max(...ts);
+
+  const plotLeft = 62;
+  const plotTop = 40;
+  const plotRight = W - 18;
+  const plotBottom = H - 48;
+  const plotW = plotRight - plotLeft;
+  const plotH = plotBottom - plotTop;
 
   const scaleY = (y) => {
-    const t = (y - minY) / (maxY - minY || 1);
-    return plotY0 + plotH - t * plotH;
+    const t = (y - axisMinY) / (axisMaxY - axisMinY || 1);
+    return plotTop + plotH - t * plotH;
   };
-  const scaleX = (i) => plotX0 + (i / (points.length - 1)) * plotW;
+  const scaleX = (pt) => {
+    const t = (pt.t - minT) / (maxT - minT || 1);
+    return plotLeft + t * plotW;
+  };
 
+  const yTicks = 5;
+  const xTicks = Math.min(6, parsed.length);
+
+  ctx.strokeStyle = "rgba(148,163,184,0.14)";
   ctx.fillStyle = "rgba(148,163,184,0.9)";
   ctx.font = "12px system-ui";
-  ctx.fillText(minY.toFixed(2), 10, scaleY(minY) + 4);
-  ctx.fillText(maxY.toFixed(2), 10, scaleY(maxY) + 4);
 
-  ctx.strokeStyle = "rgba(148,163,184,0.12)";
-  ctx.beginPath();
-  for (let k = 0; k <= 4; k++) {
-    const y = plotY0 + (k/4)*plotH;
-    ctx.moveTo(plotX0, y);
-    ctx.lineTo(plotX0 + plotW, y);
+  for (let k = 0; k <= yTicks; k++) {
+    const t = k / yTicks;
+    const yVal = axisMaxY - t * (axisMaxY - axisMinY);
+    const y = plotTop + t * plotH;
+    ctx.beginPath();
+    ctx.moveTo(plotLeft, y);
+    ctx.lineTo(plotRight, y);
+    ctx.stroke();
+    ctx.fillText(yVal.toFixed(1), 8, y + 4);
   }
-  ctx.stroke();
 
-  ctx.strokeStyle = "rgba(34,197,94,0.9)";
+  const dateLabel = (iso) => {
+    const d = new Date(String(iso || "") + "T00:00:00");
+    if (isNaN(d.getTime())) return String(iso || "");
+    return `${d.getMonth()+1}/${d.getDate()}`;
+  };
+
+  for (let k = 0; k < xTicks; k++) {
+    const idx = Math.round((k / (xTicks - 1 || 1)) * (parsed.length - 1));
+    const pt = parsed[idx];
+    const x = scaleX(pt);
+    ctx.beginPath();
+    ctx.moveTo(x, plotTop);
+    ctx.lineTo(x, plotBottom);
+    ctx.stroke();
+    const lbl = dateLabel(pt.x);
+    const tw = ctx.measureText(lbl).width;
+    ctx.fillText(lbl, x - tw / 2, H - 20);
+  }
+
+  ctx.strokeStyle = "rgba(34,197,94,0.95)";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  points.forEach((p, i) => {
-    const x = scaleX(i);
+  parsed.forEach((p, i) => {
+    const x = scaleX(p);
     const y = scaleY(p.y);
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
   ctx.stroke();
 
-  ctx.fillStyle = "rgba(34,197,94,0.9)";
-  points.forEach((p, i) => {
-    const x = scaleX(i);
+  ctx.fillStyle = "rgba(34,197,94,0.95)";
+  parsed.forEach((p) => {
+    const x = scaleX(p);
     const y = scaleY(p.y);
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, Math.PI*2);
     ctx.fill();
   });
 
-  const last = points[points.length - 1];
+  const last = parsed[parsed.length - 1];
   ctx.fillStyle = "rgba(229,231,235,0.9)";
   ctx.font = "12px system-ui";
-  ctx.fillText(`Latest: ${last.y.toFixed(2)}`, plotX0, plotY0 + plotH + 26);
+  ctx.fillText(`Latest: ${last.y.toFixed(2)}`, plotLeft, H - 6);
 }
 
 // ===== Data screen =====
